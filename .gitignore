@@ -1,0 +1,40 @@
+# Gradle & Android Studio
+*.iml
+.gradle/
+.kotlin/
+/build/
+app/build/
+*/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+
+# Local SDK & IDE configuration
+/local.properties
+local.properties
+.idea/
+.DS_Store
+Thumbs.db
+
+# Signing keys, keystores, and secret properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+signing.properties
+
+# Local build artifacts (APKs / App Bundles)
+*.apk
+*.aab
+*.apks
+
+# Private forensic/device logs, diagnostic reports, and local rollback snapshots
+*.log
+logcat*.txt
+*diagnostic*.txt
+*rollback*/
+*_REPORT.md
+*_DIAGNOSTIC.md
+*_REGISTER.md
