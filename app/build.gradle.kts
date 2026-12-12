@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -16,8 +18,52 @@ android {
     versionName = "1.0.0"
   }
 
+  val keystorePropertiesFile = rootProject.file("keystore.properties")
+  val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+      keystorePropertiesFile.inputStream().use { load(it) }
+    }
+  }
+
+  fun resolveSigningValue(propName: String, envName: String): String? {
+    val fromFile = keystoreProperties.getProperty(propName)?.trim()?.takeIf { it.isNotEmpty() }
+    return fromFile ?: System.getenv(envName)?.trim()?.takeIf { it.isNotEmpty() }
+  }
+
+  val rawStoreFile = resolveSigningValue("storeFile", "CCTV_KEYSTORE_FILE")
+  val resolvedStoreFile = rawStoreFile
+    ?.replace("%USERPROFILE%", System.getProperty("user.home"))
+    ?.let { path ->
+      if (path.startsWith("~/") || path.startsWith("~\\")) {
+        System.getProperty("user.home") + path.substring(1)
+      } else {
+        path
+      }
+    }
+  val resolvedStorePassword = resolveSigningValue("storePassword", "CCTV_KEYSTORE_PASSWORD")
+  val resolvedKeyAlias = resolveSigningValue("keyAlias", "CCTV_KEY_ALIAS")
+  val resolvedKeyPassword = resolveSigningValue("keyPassword", "CCTV_KEY_PASSWORD")
+  val hasReleaseSigning = !resolvedStoreFile.isNullOrBlank() &&
+    !resolvedStorePassword.isNullOrBlank() &&
+    !resolvedKeyAlias.isNullOrBlank() &&
+    !resolvedKeyPassword.isNullOrBlank()
+
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = rootProject.file(resolvedStoreFile!!)
+        storePassword = resolvedStorePassword
+        keyAlias = resolvedKeyAlias
+        keyPassword = resolvedKeyPassword
+      }
+    }
+  }
+
   buildTypes {
     release {
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
