@@ -77,10 +77,27 @@ Open **NVR Setup** from the top control HUD on first launch (or press `Menu` / `
    - **A1+ Standard**: `rtsp://<user>:<pass>@<host>:<port>/ch{ch2}/0` and `/ch{ch2}/1`
    - **A1+ Live**: `rtsp://<user>:<pass>@<host>:<port>/live/ch{ch2}_0` and `_1`
    - **Custom Template**: Supports `{host}`, `{port}`, `{user}`, `{pass}`, `{ch}`, `{ch2}`, `{channel}`, `{channel2}`, `{sub}`, `{sub0}`, `{sub1}`
-3. Set visible channel count (`1–16`) and toggle **Force RTP over TCP** (recommended over Wi-Fi).
-4. Use **Test Stream** to probe RTSP connectivity before saving.
+3. Select **Channels** (`4 CH (Recommended)`, `6 CH`, `8 CH`, `10 CH`, `16 CH`) and toggle **Transport: RTSP over TCP (Recommended)**.
+4. Select **Test Channel 1 Connection** to probe RTSP connectivity before saving, then press **Save & Start Monitoring**.
 
-See [docs/NVR_SETUP.md](docs/NVR_SETUP.md) for stream tuning, offline LAN notes, and per-channel overrides.
+See [docs/NVR_SETUP.md](docs/NVR_SETUP.md) for stream tuning, offline LAN notes, and per-channel configuration.
+
+---
+
+## Documentation
+
+### End-User Guides
+- [Quick Start Guide](docs/QUICK_START.md) — First-time TV setup using fictional example settings
+- [User Manual](docs/USER_MANUAL.md) — Complete guide to NVR setup, layouts, fullscreen, audio, and status badges
+- [Remote Controls](docs/REMOTE_CONTROLS.md) — Implemented D-Pad keys, shortcuts, and on-screen HUD buttons
+- [Troubleshooting](docs/TROUBLESHOOTING.md) — Fixing connection, codec, buffering, audio, and NVR issues safely
+- [Installation Guide](docs/INSTALLATION.md) — ADB sideloading, source builds, and TV compatibility notes
+- [NVR Setup Guide](docs/NVR_SETUP.md) — RTSP presets, custom URI templates, `MAIN`/`SUB` streams, and offline LAN notes
+
+### Technical & Project Documentation
+- [Architecture Overview](docs/ARCHITECTURE.md) — Compose TV layers, Navigation 3, Media3 RTSP player pool, and Keystore security
+- [Testing & Verification](docs/TESTING.md) — Unit test inventory, CI builds, and Toshiba Google TV validation summary
+- [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)
 
 ---
 
@@ -88,19 +105,20 @@ See [docs/NVR_SETUP.md](docs/NVR_SETUP.md) for stream tuning, offline LAN notes,
 
 - **Grid View**:
   - **OK / Center**: Open focused camera tile in Fullscreen (`MAIN` stream when `Stream: Auto`).
-  - **Menu / Down** (or **Controls (Menu)**): Show/hide the top bar (`4 CAM`, `6 CAM`, `1+5`, `8 CAM`, page selector, `Stream: Auto/Sub/Main`, `Reconnect`, `NVR Setup`, `Hide`).
+  - **Menu / Info** *(or **Controls (Menu)** button)*: Show/hide the top bar (`4 CAM`, `6 CAM`, `1+5`, `8 CAM`, page controls when `> 1` page, `Stream: Auto`/`Sub`/`Main`, `Reconnect`, `NVR Setup`, `Hide`).
 - **Fullscreen View**:
-  - **Left / Right** or **Previous / Next**: Switch between enabled channels while retaining mute state.
-  - **Audio: Muted / Audio: On**: Instant volume toggle (`0f` / `1f`) without restarting the RTSP connection.
-  - **Stream Quality (`Auto` / `Sub` / `Main`)**, **Reconnect**, **Back to Grid**.
+  - **Left / Right** *(when HUD hidden)* or **`◀ Prev` / `Next ▶`**: Switch between enabled channels while retaining mute state.
+  - **`Audio: Muted` / `Audio: On`**: Instant volume toggle (`0f` / `1f`) without restarting the RTSP connection.
+  - **`Stream: AUTO` / `FORCE_SUB` / `FORCE_MAIN`**, **`Reconnect`**, **`Grid View`** *(or **Back** button)*.
 
 ---
 
 ## Troubleshooting
 
 - **Channel stuck in `CONNECTING` / `RETRYING` / `AUTH ERROR`**:
-  - Verify RTSP credentials and preset format in **NVR Setup** -> **Test Stream**.
-  - Confirm **Force RTP over TCP** is enabled if your TV connects over Wi-Fi.
+  - Verify RTSP credentials and preset format in **NVR Setup** -> **Test Channel 1 Connection**.
+  - Confirm **Transport: RTSP over TCP (Recommended)** is enabled if your TV connects over Wi-Fi.
+  - See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for full network, codec, and safe log collection steps.
 - **Hardware decoder errors on >1080p `MAIN` streams in fullscreen**:
   - Ensure you are running the latest validated build where `FullscreenCameraSurface` uses `TextureView` to avoid MediaTek TV `SurfaceView` PqLink/`NO_MEMORY` issues on high-resolution streams (e.g., `2880×1620`).
 - **Echo or repeating audio when camera is near the TV**:

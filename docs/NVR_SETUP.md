@@ -24,8 +24,8 @@ CCTV Vision connects directly to your NVR or IP cameras over local LAN RTSP.
    - **Username & Password**: Saved encrypted via `AndroidKeyStore`.
    - **Preset**: Choose the RTSP URL pattern matching your NVR firmware (see table below).
    - **Channels**: Number of cameras to configure (`1` to `16`).
-   - **Force RTP over TCP**: Keep **enabled** (recommended over Wi-Fi and most LAN setups to avoid UDP packet loss/reordering artifacts).
-4. Click **Test Stream** to verify Channel 1 `SUB` connectivity before saving.
+   - **Transport**: Keep **`Transport: RTSP over TCP (Recommended)`** enabled over Wi-Fi and most LAN setups to avoid UDP packet loss/reordering artifacts.
+4. Click **Test Channel 1 Connection** to verify Channel 1 `SUB` connectivity before saving.
 
 ---
 
