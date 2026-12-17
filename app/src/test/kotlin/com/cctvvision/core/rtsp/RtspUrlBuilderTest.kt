@@ -148,4 +148,39 @@ class RtspUrlBuilderTest {
       redacted,
     )
   }
+
+  @Test
+  fun describeEndpoint_returnsOnlyHostAndPortNeverCredentials() {
+    assertEquals(
+      "192.168.1.10:554",
+      RtspUrlBuilder.describeEndpoint("rtsp://admin:S3cr%40t@192.168.1.10:554/live/1/SUB"),
+    )
+    assertEquals(
+      "192.168.1.10:8554",
+      RtspUrlBuilder.describeEndpoint("rtsp://admin:p@ss:123@192.168.1.10:8554/live/2/MAIN"),
+    )
+    assertEquals(
+      "192.168.1.10:554",
+      RtspUrlBuilder.describeEndpoint("rtsp://192.168.1.10/live/1/SUB"),
+    )
+    assertEquals(
+      "[fe80::1]:554",
+      RtspUrlBuilder.describeEndpoint("rtsp://admin:pw@[fe80::1]/live/1/SUB"),
+    )
+    assertEquals("unknown-endpoint", RtspUrlBuilder.describeEndpoint(""))
+  }
+
+  @Test
+  fun stripUserInfo_andSanitizeDiagnosticText_removeCredentials() {
+    assertEquals(
+      "rtsp://192.168.1.10:554/live/1/SUB",
+      RtspUrlBuilder.stripUserInfo("rtsp://admin:Secret123@192.168.1.10:554/live/1/SUB"),
+    )
+    assertEquals(
+      "Failed connecting to rtsp://192.168.1.10:554/live/1/SUB",
+      RtspUrlBuilder.sanitizeDiagnosticText(
+        "Failed connecting to rtsp://admin:Secret123@192.168.1.10:554/live/1/SUB",
+      ),
+    )
+  }
 }

@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.cctvvision.core.model.CameraTileState
 import com.cctvvision.core.model.TileStatus
+import com.cctvvision.core.rtsp.RtspUrlBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -611,6 +612,10 @@ class ExoRtspPlayerPool(
       )
       slot.controller.onPrepareStarted()
 
+      val endpoint = RtspUrlBuilder.describeEndpoint(slot.request.rtspUrl)
+      val transport = if (slot.forceRtpTcp) "TCP" else "UDP"
+      Log.i(TAG, "CAM ${slot.channelNumber} connecting to $endpoint (${slot.request.tier.label}, $transport)")
+
       val mediaSource = RtspMediaSource.Factory()
         .setForceUseRtpTcp(slot.forceRtpTcp)
         .setTimeoutMs(6_000L)
@@ -662,8 +667,12 @@ class ExoRtspPlayerPool(
         if (slots[slot.channelNumber] !== slot || slot.player !== boundPlayer || slot.isPlayerReleased) {
           return
         }
-        val detail = error.cause?.message ?: error.message ?: "Stream error"
-        Log.w(TAG, "CAM ${slot.channelNumber} player error: $detail")
+        val endpoint = RtspUrlBuilder.describeEndpoint(slot.request.rtspUrl)
+        val rootCause = generateSequence(error as Throwable) { it.cause }.lastOrNull() ?: error
+        val causeName = rootCause.javaClass.simpleName
+        val rawDetail = error.cause?.message ?: error.message ?: "Stream error"
+        val detail = RtspUrlBuilder.sanitizeDiagnosticText(rawDetail)
+        Log.w(TAG, "CAM ${slot.channelNumber} player error [$endpoint, $causeName]: $detail")
         if (StreamWatchdog.isAuthFailure(detail)) {
           slot.retryJob?.cancel()
           slot.retryJob = null
@@ -671,9 +680,10 @@ class ExoRtspPlayerPool(
           slot.player.clearMediaItems()
           slot.controller.onAuthFailure()
         } else {
+          val reasonWithEndpoint = if (endpoint != "unknown-endpoint") "$detail ($endpoint)" else detail
           scheduleReconnect(
             slot = slot,
-            reason = detail,
+            reason = reasonWithEndpoint,
             permanentError = StreamWatchdog.isPermanentChannelError(detail),
           )
         }
@@ -761,7 +771,8 @@ class ExoRtspPlayerPool(
     }
 
     val delayMs = StreamWatchdog.computeBackoffMs(nextAttempt)
-    Log.w(TAG, "CAM ${slot.channelNumber} scheduling reconnect #$nextAttempt in ${delayMs}ms ($reason)")
+    val endpoint = RtspUrlBuilder.describeEndpoint(slot.request.rtspUrl)
+    Log.w(TAG, "CAM ${slot.channelNumber} scheduling reconnect #$nextAttempt in ${delayMs}ms [$endpoint] ($reason)")
     slot.retryJob = scope.launch {
       delay(delayMs)
       if (slots[slot.channelNumber] === slot) {

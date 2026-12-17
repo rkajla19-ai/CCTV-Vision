@@ -96,23 +96,87 @@ object RtspUrlBuilder {
    * Masks any password present in an RTSP URI before logging or showing in UI diagnostics.
    */
   fun redactPassword(url: String): String {
-    val schemeEnd = url.indexOf("://")
-    if (schemeEnd < 0) return url
-    val authorityStart = schemeEnd + 3
-    val slashIndex = url.indexOf('/', authorityStart)
-    val authorityEnd = if (slashIndex >= 0) slashIndex else url.length
-    val authority = url.substring(authorityStart, authorityEnd)
+    val range = extractAuthorityRange(url) ?: return url
+    val authority = url.substring(range.first, range.last + 1)
     val atIndex = authority.lastIndexOf('@')
     if (atIndex < 0) return url
     val userInfo = authority.substring(0, atIndex)
     val colonIndex = userInfo.indexOf(':')
     if (colonIndex < 0) return url
     val redactedUserInfo = userInfo.substring(0, colonIndex + 1) + "****"
-    return url.substring(0, authorityStart) +
+    return url.substring(0, range.first) +
       redactedUserInfo +
       authority.substring(atIndex) +
-      url.substring(authorityEnd)
+      url.substring(range.last + 1)
   }
+
+  /**
+   * Removes all userInfo credentials (username and password) from an RTSP URI for safe probing/logging.
+   */
+  fun stripUserInfo(url: String): String {
+    val range = extractAuthorityRange(url) ?: return url
+    val authority = url.substring(range.first, range.last + 1)
+    val atIndex = authority.lastIndexOf('@')
+    if (atIndex < 0) return url
+    return url.substring(0, range.first) +
+      authority.substring(atIndex + 1) +
+      url.substring(range.last + 1)
+  }
+
+  /**
+   * Extracts only the destination `host:port` from an RTSP URI without ever exposing credentials.
+   */
+  fun describeEndpoint(url: String): String {
+    val range = extractAuthorityRange(url) ?: return UNKNOWN_ENDPOINT
+    val authority = url.substring(range.first, range.last + 1)
+    val atIndex = authority.lastIndexOf('@')
+    val hostPort = (if (atIndex >= 0) authority.substring(atIndex + 1) else authority).trim()
+    if (hostPort.isEmpty()) return UNKNOWN_ENDPOINT
+
+    if (hostPort.startsWith("[")) {
+      val closeBracket = hostPort.indexOf(']')
+      if (closeBracket < 0) return UNKNOWN_ENDPOINT
+      val host = hostPort.substring(0, closeBracket + 1)
+      val portSuffix = hostPort.substring(closeBracket + 1)
+      val port = if (portSuffix.startsWith(":")) {
+        portSuffix.substring(1).toIntOrNull()?.takeIf { it in 1..65535 } ?: DEFAULT_RTSP_PORT
+      } else {
+        DEFAULT_RTSP_PORT
+      }
+      return "$host:$port"
+    }
+
+    val colonIndex = hostPort.lastIndexOf(':')
+    return if (colonIndex > 0) {
+      val host = hostPort.substring(0, colonIndex)
+      val port = hostPort.substring(colonIndex + 1).toIntOrNull()?.takeIf { it in 1..65535 } ?: DEFAULT_RTSP_PORT
+      "$host:$port"
+    } else {
+      "$hostPort:$DEFAULT_RTSP_PORT"
+    }
+  }
+
+  /**
+   * Strips any embedded RTSP userInfo credentials from arbitrary exception/diagnostic text.
+   */
+  fun sanitizeDiagnosticText(text: String): String {
+    return RTSP_USERINFO_REGEX.replace(text, "rtsp://")
+  }
+
+  private fun extractAuthorityRange(url: String): IntRange? {
+    val schemeEnd = url.indexOf("://")
+    if (schemeEnd < 0) return null
+    val authorityStart = schemeEnd + 3
+    if (authorityStart >= url.length) return null
+    val slashIndex = url.indexOf('/', authorityStart)
+    val authorityEndExclusive = if (slashIndex >= 0) slashIndex else url.length
+    if (authorityEndExclusive <= authorityStart) return null
+    return authorityStart until authorityEndExclusive
+  }
+
+  private const val DEFAULT_RTSP_PORT = 554
+  private const val UNKNOWN_ENDPOINT = "unknown-endpoint"
+  private val RTSP_USERINFO_REGEX = Regex("""rtsp://[^\s/@]+@""", RegexOption.IGNORE_CASE)
 
   private fun injectCredentialsIfMissing(url: String, username: String, password: String): String {
     if (!url.startsWith("rtsp://", ignoreCase = true)) return url

@@ -1,5 +1,7 @@
 package com.cctvvision.player
 
+import android.util.Log
+import com.cctvvision.core.rtsp.RtspUrlBuilder
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -19,6 +21,8 @@ sealed interface RtspProbeResult {
  */
 object RtspConnectionTester {
 
+  private const val TAG = "RtspConnectionTester"
+
   suspend fun probe(host: String, port: Int, rtspUrl: String): RtspProbeResult =
     withContext(Dispatchers.IO) {
       val cleanHost = host.trim()
@@ -26,12 +30,13 @@ object RtspConnectionTester {
         return@withContext RtspProbeResult.Unreachable("Host/IP is empty")
       }
       val validPort = port.coerceIn(1, 65535)
+      runCatching { Log.i(TAG, "Probing RTSP endpoint $cleanHost:$validPort") }
       runCatching {
         Socket().use { socket ->
           socket.soTimeout = 3_000
           socket.connect(InetSocketAddress(cleanHost, validPort), 3_000)
 
-          val sanitizedUri = stripUserInfoForProbe(rtspUrl)
+          val sanitizedUri = RtspUrlBuilder.stripUserInfo(rtspUrl)
           val writer = OutputStreamWriter(socket.getOutputStream(), Charsets.US_ASCII)
           writer.write("OPTIONS $sanitizedUri RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: CCTVVision/1.0\r\n\r\n")
           writer.flush()
@@ -46,21 +51,13 @@ object RtspConnectionTester {
           }
         }
       }.getOrElse { error ->
-        RtspProbeResult.Unreachable(error.message ?: "Connection refused or timed out")
+        val safeMessage = RtspUrlBuilder.sanitizeDiagnosticText(
+          error.message ?: "Connection refused or timed out",
+        )
+        runCatching {
+          Log.w(TAG, "RTSP probe failed [$cleanHost:$validPort, ${error.javaClass.simpleName}]: $safeMessage")
+        }
+        RtspProbeResult.Unreachable(safeMessage)
       }
     }
-
-  private fun stripUserInfoForProbe(rtspUrl: String): String {
-    val schemeEnd = rtspUrl.indexOf("://")
-    if (schemeEnd < 0) return rtspUrl
-    val authorityStart = schemeEnd + 3
-    val slashIndex = rtspUrl.indexOf('/', authorityStart)
-    val authorityEnd = if (slashIndex >= 0) slashIndex else rtspUrl.length
-    val authority = rtspUrl.substring(authorityStart, authorityEnd)
-    val atIndex = authority.lastIndexOf('@')
-    if (atIndex < 0) return rtspUrl
-    return rtspUrl.substring(0, authorityStart) +
-      authority.substring(atIndex + 1) +
-      rtspUrl.substring(authorityEnd)
-  }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -193,6 +195,33 @@ private fun LiveControlBar(
   onOpenSetup: () -> Unit,
   onHideBar: () -> Unit,
 ) {
+  val layoutRequesters = remember(focusRequester) {
+    List(GridLayoutMode.entries.size) { index ->
+      if (index == 0) focusRequester else FocusRequester()
+    }
+  }
+  val prevPageRequester = remember { FocusRequester() }
+  val nextPageRequester = remember { FocusRequester() }
+  val streamRequester = remember { FocusRequester() }
+  val reconnectRequester = remember { FocusRequester() }
+  val setupRequester = remember { FocusRequester() }
+  val hideRequester = remember { FocusRequester() }
+
+  val hasPagination = uiState.totalPages > 1
+  val orderedRequesters = remember(layoutRequesters, hasPagination) {
+    buildList {
+      addAll(layoutRequesters)
+      if (hasPagination) {
+        add(prevPageRequester)
+        add(nextPageRequester)
+      }
+      add(streamRequester)
+      add(reconnectRequester)
+      add(setupRequester)
+      add(hideRequester)
+    }
+  }
+
   LaunchedEffect(Unit) {
     runCatching { focusRequester.requestFocus() }
   }
@@ -204,7 +233,8 @@ private fun LiveControlBar(
       .clip(RoundedCornerShape(12.dp))
       .background(CctvColors.SurfaceOverlay)
       .border(1.dp, CctvColors.BorderSubtle, RoundedCornerShape(12.dp))
-      .padding(horizontal = 14.dp, vertical = 10.dp),
+      .padding(horizontal = 14.dp, vertical = 10.dp)
+      .focusGroup(),
   ) {
     Column(modifier = Modifier.padding(end = 6.dp)) {
       Text(
@@ -219,30 +249,38 @@ private fun LiveControlBar(
       )
     }
 
+    var itemIndex = 0
+
     GridLayoutMode.entries.forEachIndexed { index, mode ->
+      val currentIndex = itemIndex++
       TvPillButton(
         label = mode.shortLabel,
         selected = uiState.layoutMode == mode,
         onClick = { onSelectLayout(mode) },
-        modifier = if (index == 0) Modifier.focusRequester(focusRequester) else Modifier,
+        modifier = Modifier.controlBarItemFocus(currentIndex, orderedRequesters),
       )
     }
 
-    if (uiState.totalPages > 1) {
+    if (hasPagination) {
+      val prevIndex = itemIndex++
       TvPillButton(
         label = "◀ Pg ${uiState.currentPage + 1}/${uiState.totalPages}",
         selected = false,
         onClick = onPreviousPage,
+        modifier = Modifier.controlBarItemFocus(prevIndex, orderedRequesters),
       )
+      val nextIndex = itemIndex++
       TvPillButton(
         label = "▶",
         selected = false,
         onClick = onNextPage,
+        modifier = Modifier.controlBarItemFocus(nextIndex, orderedRequesters),
       )
     }
 
     Spacer(modifier = Modifier.weight(1f))
 
+    val streamIndex = itemIndex++
     TvPillButton(
       label = when (uiState.qualityMode) {
         com.cctvvision.core.model.StreamQualityMode.AUTO -> "Stream: Auto"
@@ -251,14 +289,18 @@ private fun LiveControlBar(
       },
       selected = false,
       onClick = onCycleQuality,
+      modifier = Modifier.controlBarItemFocus(streamIndex, orderedRequesters),
     )
 
+    val reconnectIndex = itemIndex++
     TvPillButton(
       label = "Reconnect",
       selected = false,
       onClick = onReconnectAll,
+      modifier = Modifier.controlBarItemFocus(reconnectIndex, orderedRequesters),
     )
 
+    val setupIndex = itemIndex++
     TvPillButton(
       label = "NVR Setup",
       selected = false,
@@ -266,14 +308,57 @@ private fun LiveControlBar(
         onInteraction()
         onOpenSetup()
       },
+      modifier = Modifier.controlBarItemFocus(setupIndex, orderedRequesters),
     )
 
+    val hideIndex = itemIndex
     TvPillButton(
       label = "Hide",
       selected = false,
       onClick = onHideBar,
+      modifier = Modifier.controlBarItemFocus(hideIndex, orderedRequesters),
     )
   }
+}
+
+internal data class ControlBarFocusNeighbors(
+  val leftIndex: Int?,
+  val rightIndex: Int?,
+)
+
+/**
+ * Computes deterministic horizontal D-pad focus neighbors across [LiveControlBar] items
+ * so spatial focus search never jumps across the flexible spacer into background camera tiles.
+ */
+internal object ControlBarFocusOrder {
+  fun neighborsFor(index: Int, totalCount: Int): ControlBarFocusNeighbors {
+    if (totalCount <= 0 || index !in 0 until totalCount) {
+      return ControlBarFocusNeighbors(leftIndex = null, rightIndex = null)
+    }
+    return ControlBarFocusNeighbors(
+      leftIndex = if (index > 0) index - 1 else null,
+      rightIndex = if (index < totalCount - 1) index + 1 else null,
+    )
+  }
+}
+
+private fun Modifier.controlBarItemFocus(
+  index: Int,
+  requesters: List<FocusRequester>,
+): Modifier {
+  val current = requesters[index]
+  val neighbors = ControlBarFocusOrder.neighborsFor(index, requesters.size)
+  val leftTarget = neighbors.leftIndex?.let { requesters[it] } ?: FocusRequester.Cancel
+  val rightTarget = neighbors.rightIndex?.let { requesters[it] } ?: FocusRequester.Cancel
+  return this
+    .focusRequester(current)
+    .focusProperties {
+      left = leftTarget
+      right = rightTarget
+      previous = leftTarget
+      next = rightTarget
+      up = FocusRequester.Cancel
+    }
 }
 
 @Composable
